@@ -29,8 +29,8 @@
     <PackageVersion Include="SDL3-CS.Windows.Mixer" Version="$(SDL3MixerVersion)" />
     <PackageVersion Include="SDL3-CS.Linux.Mixer" Version="$(SDL3MixerVersion)" />
     <PackageVersion Include="SDL3-CS.MacOS.Mixer" Version="$(SDL3MixerVersion)" />
+    <PackageVersion Include="System.Text.Json" Version="11.0.1" />
   </ItemGroup>
-
 
   <!-- Tests -->
   <ItemGroup>
