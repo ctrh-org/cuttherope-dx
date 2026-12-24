@@ -3,7 +3,7 @@ namespace CutTheRopeDX.Framework.Visual
     /// <summary>
     /// Holds X/Y skew factors used as a keyframe parameter in timeline tracks.
     /// </summary>
-    internal sealed class SkewParams
+    internal struct SkewParams
     {
         /// <summary>
         /// Horizontal skew factor.

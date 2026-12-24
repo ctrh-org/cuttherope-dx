@@ -3,7 +3,7 @@ namespace CutTheRopeDX.Framework.Visual
     /// <summary>
     /// Holds X/Y position values used as a keyframe parameter in timeline tracks.
     /// </summary>
-    internal sealed class PosParams
+    internal struct PosParams
     {
         /// <summary>
         /// X position.

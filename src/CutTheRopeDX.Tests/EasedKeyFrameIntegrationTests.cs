@@ -1,5 +1,6 @@
 using System;
 
+using CutTheRopeDX.Framework;
 using CutTheRopeDX.Framework.Visual;
 
 using Xunit;
@@ -61,6 +62,34 @@ namespace CutTheRopeDX.Tests
             }
 
             Assert.True(worst < 1f, $"drifted {worst:0.##} units from the curve at t={worstAt:0.###}");
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void AnEasedFadeTracksItsAnalyticCurveOnEveryChannel(bool easeIn)
+        {
+            const float seconds = 0.5f;
+            KeyFrame.TransitionType transition = easeIn
+                ? KeyFrame.TransitionType.FRAME_TRANSITION_EASE_IN
+                : KeyFrame.TransitionType.FRAME_TRANSITION_EASE_OUT;
+            BaseElement element = new();
+            Timeline timeline = new Timeline().InitWithMaxKeyFramesOnTrack(2);
+            timeline.AddKeyFrame(KeyFrame.MakeColor(RGBAColor.MakeRGBA(0f, 0.2f, 1f, 1f), transition, 0f));
+            timeline.AddKeyFrame(KeyFrame.MakeColor(RGBAColor.MakeRGBA(1f, 0.6f, 0.5f, 0f), transition, seconds));
+            _ = element.AddTimeline(timeline);
+            element.PlayTimeline(0);
+
+            for (int frame = 1; frame * Frame <= seconds; frame++)
+            {
+                element.Update(Frame);
+                float t = frame * Frame / seconds;
+                float done = easeIn ? t * t : (2f * t) - (t * t);
+                Assert.Equal(done, element.color.RedColor, 0.01f);
+                Assert.Equal(0.2f + (0.4f * done), element.color.GreenColor, 0.01f);
+                Assert.Equal(1f - (0.5f * done), element.color.BlueColor, 0.01f);
+                Assert.Equal(1f - done, element.color.AlphaChannel, 0.01f);
+            }
         }
 
         [Fact]

@@ -5,7 +5,7 @@ namespace CutTheRopeDX.Framework.Visual
     /// <summary>
     /// Contains the set of <see cref="TimelineAction"/> instances associated with an action keyframe.
     /// </summary>
-    internal sealed class ActionParams
+    internal struct ActionParams
     {
         /// <summary>
         /// List of actions to execute when this keyframe is reached.
