@@ -495,8 +495,7 @@ namespace CutTheRopeDX.GameMain
         /// </summary>
         /// <param name="levelResult">The immutable result that drives the presentation.</param>
         /// <param name="levelStars">The maximum number of required stars for a perfect clear.</param>
-        /// <param name="levelStarsClassicHudMax">The maximum amount of stars the classic HUD should be used for.</param>
-        public void LevelWon(LevelResult levelResult, int levelStars, int levelStarsClassicHudMax)
+        public void LevelWon(LevelResult levelResult, int levelStars)
         {
             ActiveResult = levelResult;
             boxAnim = 2;
@@ -505,7 +504,7 @@ namespace CutTheRopeDX.GameMain
             if (TimeTravelResult != null)
             {
                 // The blind shuts over the level in place of the box.
-                TimeTravelResult.Show(levelResult, shouldShowImprovedResult, levelStars, levelStarsClassicHudMax);
+                TimeTravelResult.Show(levelResult, shouldShowImprovedResult, levelStars);
                 return;
             }
             ShowCloseAnim();

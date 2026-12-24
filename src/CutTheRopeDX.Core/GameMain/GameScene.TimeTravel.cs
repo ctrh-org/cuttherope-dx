@@ -115,8 +115,11 @@ namespace CutTheRopeDX.GameMain
                 star.Play(0);
                 star.Root.updateable = false;
             }
-            Image empty = useExpandedStarHud ? TimeTravelHudStars[0].Part("star_collected") : TimeTravelHudStars[0].Part("star_empty");
-            timeTravelHudStarOrigin = new Vector(empty.x, empty.y);
+            if (TimeTravelHudStars.Length > 0)
+            {
+                Image empty = useExpandedStarHud ? TimeTravelHudStars[0].Part("star_collected") : TimeTravelHudStars[0].Part("star_empty");
+                timeTravelHudStarOrigin = new Vector(empty.x, empty.y);
+            }
             LayOutTimeTravelHudStars();
         }
 

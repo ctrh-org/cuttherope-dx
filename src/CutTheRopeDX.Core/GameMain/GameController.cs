@@ -396,14 +396,14 @@ namespace CutTheRopeDX.GameMain
             Image star3 = (Image)boxOpenClose.result.GetChildWithName("star3");
             Image starExpanded = (Image)boxOpenClose.result.GetChildWithName("starExpanded");
             Text starText = (Text)boxOpenClose.result.GetChildWithName("starText");
-            if (gameScene.levelStars > gameScene.levelStarsClassicHudMax)
+            if (gameScene.levelStars != 3)
             {
                 star1.visible = false;
                 star2.visible = false;
                 star3.visible = false;
                 starExpanded.visible = true;
                 starText.visible = true;
-                starText.SetString($"{result.StarsCollected}/{gameScene.levelStars}");
+                starText.SetString($"{(result.StarsCollected > gameScene.levelStars ? gameScene.levelStars : result.StarsCollected)}/{gameScene.levelStars}");
                 starExpanded.x = star2.x - ((13 + starText.width) / 2);
                 starText.x = starExpanded.x + 8 + (starExpanded.width / 2);
             }
@@ -421,8 +421,8 @@ namespace CutTheRopeDX.GameMain
             string clearText = result.StarsCollected switch
             {
                 int s when s >= gameScene.levelStars => "LEVEL_CLEARED4",
-                int s when s >= gameScene.levelStars * (2f / 3) => "LEVEL_CLEARED3",
-                int s when s >= gameScene.levelStars / 3 => "LEVEL_CLEARED2",
+                int s when s >= MathF.Ceiling(gameScene.levelStars * (2f / 3f)) => "LEVEL_CLEARED3",
+                int s when s >= MathF.Ceiling(gameScene.levelStars / 3f) => "LEVEL_CLEARED2",
                 _ => "LEVEL_CLEARED1"
             };
             ((Text)boxOpenClose.result.GetChildWithName("passText")).SetString(Application.GetString(clearText));
@@ -449,7 +449,7 @@ namespace CutTheRopeDX.GameMain
                     boxOpenClose.shouldShowImprovedResult = true;
                 }
             }
-            boxOpenClose.shouldShowConfetti = result.StarsCollected == 3;
+            boxOpenClose.shouldShowConfetti = result.StarsCollected >= gameScene.levelStars;
             boxOpenClose.delegateboxClosed = () =>
             {
                 // Freeze the game scene a bit after the door closing animation finishes
@@ -465,7 +465,7 @@ namespace CutTheRopeDX.GameMain
                     gameScene,
                     0.5f);
             };
-            boxOpenClose.LevelWon(result, gameScene.levelStars, gameScene.levelStarsClassicHudMax);
+            boxOpenClose.LevelWon(result, gameScene.levelStars);
 
             // Update RPC to show win state with stars and score
             LevelResultRpcPayload rpcPayload = LevelResultRpcPayload.From(result);

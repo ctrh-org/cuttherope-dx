@@ -525,7 +525,7 @@ namespace CutTheRopeDX.GameMain
         /// <returns>The amount of stars.</returns>
         public static int GetLevelStars(int pack, int level)
         {
-            return pack >= 0 && pack < packs.Count ? packs[pack].LevelStars[level] : 3;
+            return pack >= 0 && pack < packs.Count ? Math.Max(packs[pack].LevelStars[level], 0) : 3;
         }
 
         /// <summary>

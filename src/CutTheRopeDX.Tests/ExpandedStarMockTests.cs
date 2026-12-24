@@ -201,7 +201,7 @@ namespace CutTheRopeDX.Tests
             WithTimeTravel(1920, 1080, _ =>
             {
                 using TimeTravelResultScreen screen = new(null);
-                screen.Show(LevelResultCalculator.Calculate(20f, collected), false, levelStars, 5);
+                screen.Show(LevelResultCalculator.Calculate(20f, collected), false, levelStars);
                 for (int i = 0; i < 500; i++)
                 {
                     screen.Update(0.016f);
@@ -221,7 +221,7 @@ namespace CutTheRopeDX.Tests
         [Theory]
         [InlineData(3, 0, "LEVEL_CLEARED1")]
         [InlineData(3, 1, "LEVEL_CLEARED2")]
-        [InlineData(10, 3, "LEVEL_CLEARED2")]
+        [InlineData(10, 4, "LEVEL_CLEARED2")]
         [InlineData(2, 0, "LEVEL_CLEARED1")]
         [InlineData(1, 0, "LEVEL_CLEARED1")]
         public void NoStarsGivesTheNoStarMessage(int levelStars, int collected, string expected)

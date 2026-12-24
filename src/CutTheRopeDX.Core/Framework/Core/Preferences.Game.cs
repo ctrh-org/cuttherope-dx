@@ -171,7 +171,9 @@ namespace CutTheRopeDX.Framework.Core
         /// <returns>The number of stars earned.</returns>
         public static int GetEarnedStarsForPackLevel(int box, int p, int l)
         {
-            return GetBoxIntForKey(box, GetPackLevelKey("STARS_", p, l));
+            int storedStars = GetBoxIntForKey(box, GetPackLevelKey("STARS_", p, l));
+            int levelStars = PackConfig.GetLevelStars(p, l);
+            return storedStars > levelStars ? levelStars : storedStars;
         }
 
         /// <summary>
@@ -183,6 +185,29 @@ namespace CutTheRopeDX.Framework.Core
         public static int GetEarnedStarsForPackLevel(int p, int l)
         {
             return GetEarnedStarsForPackLevel(PackConfig.GetSaveSlot(p), p, l);
+        }
+
+        /// <summary>
+        /// Gets the uncapped number of earned stars for a specific level in a save slot. Useful for specific cases.
+        /// </summary>
+        /// <param name="box">The save slot index.</param>
+        /// <param name="p">The pack index.</param>
+        /// <param name="l">The level index within the pack.</param>
+        /// <returns>The number of stars earned.</returns>
+        public static int GetUncappedEarnedStarsForPackLevel(int box, int p, int l)
+        {
+            return GetBoxIntForKey(box, GetPackLevelKey("STARS_", p, l));
+        }
+
+        /// <summary>
+        /// Gets the uncapped number of earned stars for a specific level, using the pack's default save slot. Useful for specific cases.
+        /// </summary>
+        /// <param name="p">The pack index.</param>
+        /// <param name="l">The level index within the pack.</param>
+        /// <returns>The number of stars earned.</returns>
+        public static int GetUncappedEarnedStarsForPackLevel(int p, int l)
+        {
+            return GetUncappedEarnedStarsForPackLevel(PackConfig.GetSaveSlot(p), p, l);
         }
 
         /// <summary>
@@ -279,7 +304,6 @@ namespace CutTheRopeDX.Framework.Core
             {
                 if (PackConfig.GetSaveSlot(i) != box)
                 {
-                    i++;
                     continue;
                 }
 

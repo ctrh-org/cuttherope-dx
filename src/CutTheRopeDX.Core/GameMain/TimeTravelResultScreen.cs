@@ -161,8 +161,7 @@ namespace CutTheRopeDX.GameMain
         /// <param name="levelResult">The level's result.</param>
         /// <param name="improvedResult">Whether it beat the level's best.</param>
         /// <param name="levelStars">The amount of collectible stars in a level.</param>
-        /// <param name="levelStarsClassicHudMax">The maximum amount of stars the classic HUD should be used for.</param>
-        public void Show(LevelResult levelResult, bool improvedResult, int levelStars, int levelStarsClassicHudMax)
+        public void Show(LevelResult levelResult, bool improvedResult, int levelStars)
         {
             result = levelResult;
             shown = true;
@@ -179,7 +178,7 @@ namespace CutTheRopeDX.GameMain
             RemoveAllChilds();
 
             useExpandedStarHud = false;
-            if (levelStars > levelStarsClassicHudMax)
+            if (levelStars != 3)
             {
                 useExpandedStarHud = true;
             }
@@ -238,8 +237,8 @@ namespace CutTheRopeDX.GameMain
             passText.SetString(Application.GetString(levelResult.StarsCollected switch
             {
                 int s when s >= levelStars => "LEVEL_CLEARED4",
-                int s when s >= levelStars * (2f / 3) => "LEVEL_CLEARED3",
-                int s when s >= levelStars / 3 => "LEVEL_CLEARED2",
+                int s when s >= MathF.Ceiling(levelStars * (2f / 3f)) => "LEVEL_CLEARED3",
+                int s when s >= MathF.Ceiling(levelStars / 3f) => "LEVEL_CLEARED2",
                 _ => "LEVEL_CLEARED1"
             }));
             CountTitle.SetString(string.Empty);
@@ -308,7 +307,7 @@ namespace CutTheRopeDX.GameMain
             if (useExpandedStarHud)
             {
                 showLength += 0.6f;
-                if (countState >= 3 && result.StarsCollected == levelStars)
+                if (countState >= 3 && result.StarsCollected >= levelStars)
                 {
                     while (starsFilled < stars.Count
                     && shownFor >= showLength)

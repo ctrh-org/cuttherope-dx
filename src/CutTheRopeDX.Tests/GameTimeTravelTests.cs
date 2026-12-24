@@ -527,7 +527,7 @@ namespace CutTheRopeDX.Tests
             {
                 using TimeTravelResultScreen screen = new(null);
                 LevelResult result = LevelResultCalculator.Calculate(20f, 2);
-                screen.Show(result, false, 3, 5);
+                screen.Show(result, false, 3);
                 screen.Update(screen.Folds.RootTimeline(0).Duration);
                 screen.Update(0.29f);
                 Assert.Empty(All<MultiParticles>(screen));
@@ -551,7 +551,7 @@ namespace CutTheRopeDX.Tests
                 Step(screen, 0.4f);
                 Assert.Equal(2, All<MultiParticles>(screen).Count);
                 Assert.False(screen.Stars[2].Root.updateable);
-                screen.Show(result, false, 3, 5);
+                screen.Show(result, false, 3);
                 Assert.Empty(All<MultiParticles>(screen));
                 Step(screen, 7f);
                 Assert.Empty(All<MultiParticles>(screen));
@@ -564,7 +564,7 @@ namespace CutTheRopeDX.Tests
             WithTimeTravel(1920, 1080, _ =>
             {
                 using TimeTravelResultScreen screen = new(null);
-                screen.Show(LevelResultCalculator.Calculate(20f, 3), false, 3, 5);
+                screen.Show(LevelResultCalculator.Calculate(20f, 3), false, 3);
                 Step(screen, 2f);
                 foreach (Text text in All<Text>(screen.Overlay))
                 {
@@ -582,7 +582,7 @@ namespace CutTheRopeDX.Tests
             WithTimeTravel(width, height, _ =>
             {
                 using TimeTravelResultScreen screen = new(null);
-                screen.Show(LevelResultCalculator.Calculate(20f, 3), true, 3, 5);
+                screen.Show(LevelResultCalculator.Calculate(20f, 3), true, 3);
                 Step(screen, 6f);
                 Text text = Assert.Single(All<Text>(screen), t => t.Name == "ttResultImprovedText");
                 Assert.Equal(Application.GetString("IMPROVED_RESULT"), text.GetString());
@@ -623,19 +623,34 @@ namespace CutTheRopeDX.Tests
             WithTimeTravelGame(0, 1, (controller, _) =>
             {
                 const int next = 1;
-                UNLOCKEDSTATE previous = Preferences.GetUnlockedForPackLevel(next, 0);
+                UNLOCKEDSTATE previousPack1 = Preferences.GetUnlockedForPackLevel(next, 0);
                 int slot = PackConfig.GetSaveSlot(next);
-                int previousStars = Preferences.GetEarnedStarsForPackLevel(slot, 0, 0);
+                int otherStars = Preferences.GetTotalEarnedStarsInBox(slot) - Preferences.GetEarnedStarsForPackLevel(slot, 0, 0);
                 int needed = PackConfig.GetUnlockStars(next);
+                int calucatedNeededStars = needed - otherStars;
+                int[] previousStars = new int[(calucatedNeededStars / 3) + 1];
+                UNLOCKEDSTATE[] previousPack0 = new UNLOCKEDSTATE[previousStars.Length];
+
+                for (int i = 0; i < (calucatedNeededStars / 3); i++)
+                {
+                    previousPack0[i] = Preferences.GetUnlockedForPackLevel(0, i);
+                    previousStars[i] = Preferences.GetUncappedEarnedStarsForPackLevel(slot, 0, i);
+                }
+                previousPack0[^1] = Preferences.GetUnlockedForPackLevel(0, previousStars.Length - 1);
+                previousStars[^1] = Preferences.GetUncappedEarnedStarsForPackLevel(slot, 0, previousStars.Length - 1);
+
                 try
                 {
                     Preferences.SetUnlockedForPackLevel(UNLOCKEDSTATE.LOCKED, next, 0);
-                    int otherStars = Preferences.GetTotalEarnedStarsInBox(slot) - previousStars;
-                    Preferences.SetEarnedStarsForPackLevel(slot, needed - otherStars - (enoughStars ? 0 : 1), 0, 0);
+                    for (int i = 0; i < previousStars.Length - 1; i++)
+                    {
+                        Preferences.SetEarnedStarsForPackLevel(slot, 3, 0, i);
+                    }
+                    Preferences.SetEarnedStarsForPackLevel(slot, (calucatedNeededStars % 3) - (enoughStars ? 0 : 1), 0, previousStars.Length - 1);
                     BoxOpenClose box = (BoxOpenClose)controller.GetView(0).GetChild(GameView.VIEW_ELEMENT_RESULTS);
                     TimeTravelResultScreen screen = box.TimeTravelResult;
                     LevelResult result = LevelResultCalculator.Calculate(20f, 2);
-                    screen.Show(result, false, 3, 5);
+                    screen.Show(result, false, 3);
                     Step(screen, 1f);
                     BaseElement capsule = screen.GetChildWithName("ttResultNewChapter");
                     Assert.NotNull(capsule);
@@ -655,15 +670,18 @@ namespace CutTheRopeDX.Tests
                         Assert.True(text.width * text.scaleX <= text.parent.width - 16);
                         Assert.True(text.height * text.scaleY <= text.parent.height - 31);
                         Assert.Equal(1, capsule.CurrentTimelineIndex);
-                        screen.Show(result, false, 3, 5);
+                        screen.Show(result, false, 3);
                         Step(screen, 8f);
                         Assert.False(screen.GetChildWithName("ttResultNewChapter").visible);
                     }
                 }
                 finally
                 {
-                    Preferences.SetUnlockedForPackLevel(previous, next, 0);
-                    Preferences.SetEarnedStarsForPackLevel(slot, previousStars, 0, 0);
+                    for (int i = 0; i < previousStars.Length; i++)
+                    {
+                        Preferences.SetUnlockedForPackLevel(previousPack0[i], next, i);
+                        Preferences.SetEarnedStarsForPackLevel(slot, previousStars[i], 0, i);
+                    }
                 }
             }, width: width, height: height);
         }

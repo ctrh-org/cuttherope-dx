@@ -1,3 +1,5 @@
+using System;
+
 using CutTheRopeDX.Framework.Core;
 using CutTheRopeDX.Framework.Helpers;
 using CutTheRopeDX.Framework.Media;
@@ -97,8 +99,8 @@ namespace CutTheRopeDX.GameMain
             int voicePool = starsCollected switch
             {
                 int s when s >= levelStars => 3,
-                int s when s >= levelStars * (2f / 3) => 2,
-                int s when s >= levelStars / 3 => 1,
+                int s when s >= MathF.Ceiling(levelStars * (2f / 3f)) => 2,
+                int s when s >= MathF.Ceiling(levelStars / 3f) => 1,
                 _ => 0
             };
 
