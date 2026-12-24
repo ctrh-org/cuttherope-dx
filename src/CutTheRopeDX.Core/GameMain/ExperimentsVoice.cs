@@ -1,3 +1,5 @@
+using System;
+
 using CutTheRopeDX.Framework.Core;
 using CutTheRopeDX.Framework.Helpers;
 using CutTheRopeDX.Framework.Media;
@@ -86,14 +88,23 @@ namespace CutTheRopeDX.GameMain
 
         /// <summary>Half the time, comments on the stars a won level earned.</summary>
         /// <param name="starsCollected">Stars collected in the level.</param>
-        public static void LevelWon(int starsCollected)
+        /// <param name="levelStars">The maximum number of required stars for a perfect clear.</param>
+        public static void LevelWon(int starsCollected, int levelStars)
         {
             if (!MenuTheme.IsExperiments || MathHelper.RND_RANGE(0, 1) != 0)
             {
                 return;
             }
 
-            string[] row = StarLines[System.Math.Clamp(starsCollected, 0, StarLines.Length - 1)];
+            int voicePool = starsCollected switch
+            {
+                int s when s >= levelStars => 3,
+                int s when s >= MathF.Ceiling(levelStars * (2f / 3f)) => 2,
+                int s when s >= MathF.Ceiling(levelStars / 3f) => 1,
+                _ => 0
+            };
+
+            string[] row = StarLines[voicePool];
             SoundMgr.PlayVoice(row[MathHelper.RND_RANGE(0, row.Length - 1)]);
         }
 
