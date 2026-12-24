@@ -1010,7 +1010,7 @@ namespace CutTheRopeDX.GameMain
         /// <param name="buttonId">Button identifier assigned to the slot.</param>
         /// <param name="targetSlotButtons">Slot button list that receives cached slot data.</param>
         /// <returns>The configured Om Nom slot button.</returns>
-        private static Button CreateOmNomSlotButton(
+        private static OmNomSlotButton CreateOmNomSlotButton(
             int skinIndex,
             int selectedIndex,
             SkinSelectionLayout layout,
