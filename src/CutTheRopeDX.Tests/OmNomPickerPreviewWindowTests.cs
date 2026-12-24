@@ -108,7 +108,41 @@ namespace CutTheRopeDX.Tests
                 Tick(60);
 
                 Assert.True(HasPreview(slots[last]));
-                Assert.True(HasPreview(slots[last], down: true));
+            });
+        }
+
+        [Fact]
+        public void ThePressedFaceIsBuiltByTheFirstPress()
+        {
+            WithOmNomPicker(selected: 0, (window, slots) =>
+            {
+                Tick(60);
+                Button slot = Assert.IsType<Button>(slots[1], exactMatch: false);
+                Assert.False(HasPreview(slot, down: true));
+
+                slot.SetState(Button.BUTTON_STATE.BUTTON_DOWN);
+                BaseElement pressed = PreviewOf(slot, down: true);
+                Assert.NotNull(pressed);
+                Assert.False(HasSpinner(slot, down: true));
+
+                slot.SetState(Button.BUTTON_STATE.BUTTON_UP);
+                slot.SetState(Button.BUTTON_STATE.BUTTON_DOWN);
+                Assert.Same(pressed, PreviewOf(slot, down: true));
+            });
+        }
+
+        [Fact]
+        public void PressingAShellKeepsItsSpinner()
+        {
+            // The slot has no preview yet, so a press must not jump the build queue.
+            WithOmNomPicker(selected: 0, (window, slots) =>
+            {
+                Tick(60);
+                Button slot = Assert.IsType<Button>(slots[^1], exactMatch: false);
+                slot.SetState(Button.BUTTON_STATE.BUTTON_DOWN);
+
+                Assert.True(HasSpinner(slot, down: true));
+                Assert.False(HasPreview(slot, down: true));
             });
         }
 
@@ -139,12 +173,22 @@ namespace CutTheRopeDX.Tests
 
         private static bool HasPreview(BaseElement slot, bool down)
         {
-            return Face(slot, down).GetChilds().Values.Any(c => c is GameObject);
+            return PreviewOf(slot, down) != null;
+        }
+
+        private static BaseElement PreviewOf(BaseElement slot, bool down)
+        {
+            return Face(slot, down).GetChilds().Values.FirstOrDefault(c => c is GameObject);
         }
 
         private static bool HasSpinner(BaseElement slot)
         {
-            return Face(slot, down: false).GetChilds().Values.Any(c => c is Image and not GameObject);
+            return HasSpinner(slot, down: false);
+        }
+
+        private static bool HasSpinner(BaseElement slot, bool down)
+        {
+            return Face(slot, down).GetChilds().Values.Any(c => c is Image and not GameObject);
         }
 
         private static void WithOmNomPicker(int selected, Action<ScrollableContainer, List<BaseElement>> body)

@@ -103,14 +103,35 @@ namespace CutTheRopeDX.GameMain
             /// <summary>Preview object attached to the up-state image.</summary>
             public BaseElement UpPreview { get; set; }
 
-            /// <summary>Preview object attached to the down-state image.</summary>
+            /// <summary>Preview object attached to the down-state image, built by the slot's first press.</summary>
             public BaseElement DownPreview { get; set; }
 
             /// <summary>Loading spinner shown on the up-state image while the slot has no preview.</summary>
             public Image UpSpinner { get; set; }
 
-            /// <summary>Loading spinner shown on the down-state image while the slot has no preview.</summary>
+            /// <summary>Loading spinner on the down-state image, replaced by the pressed preview.</summary>
             public Image DownSpinner { get; set; }
+        }
+
+        /// <summary>
+        /// An Om Nom slot button that reports going down before its pressed face shows, so that face can be
+        /// built only for the slots that are pressed.
+        /// </summary>
+        private sealed class OmNomSlotButton : Button
+        {
+            /// <summary>Called each time the button goes down, before the pressed face is shown.</summary>
+            public Action GoingDown { get; set; }
+
+            /// <inheritdoc />
+            public override void SetState(BUTTON_STATE s)
+            {
+                if (s == BUTTON_STATE.BUTTON_DOWN)
+                {
+                    GoingDown?.Invoke();
+                }
+
+                base.SetState(s);
+            }
         }
 
         /// <summary>
@@ -1012,7 +1033,8 @@ namespace CutTheRopeDX.GameMain
             Image slotBgUp = Image.FromResource(Resources.Img.SkinSelection, bgUpQuad);
             Image slotBgDown = Image.FromResource(Resources.Img.SkinSelection, bgDownQuad);
 
-            Button slotButton = new Button().InitWithUpElementDownElementandID(slotBgUp, slotBgDown, buttonId);
+            OmNomSlotButton slotButton = new();
+            _ = slotButton.InitWithUpElementDownElementandID(slotBgUp, slotBgDown, buttonId);
             slotButton.delegateButtonDelegate = currentButtonDelegate;
 
             SlotButtonData slotButtonData = new()
@@ -1026,6 +1048,7 @@ namespace CutTheRopeDX.GameMain
             };
             _ = slotBgUp.AddChild(slotButtonData.UpSpinner);
             _ = slotBgDown.AddChild(slotButtonData.DownSpinner);
+            slotButton.GoingDown = () => BuildOmNomPressedPreview(slotButtonData);
 
             SizeSlot(slotButtonData, layout);
             targetSlotButtons.Add(slotButtonData);
@@ -1059,7 +1082,7 @@ namespace CutTheRopeDX.GameMain
         }
 
         /// <summary>
-        /// Replaces a shell slot's spinners with its previews.
+        /// Replaces a shell slot's spinner with its preview. The pressed face waits for a press.
         /// </summary>
         /// <param name="slotData">Slot to build.</param>
         /// <param name="selectedIndex">Currently selected Om Nom skin index; that slot's preview is animated.</param>
@@ -1067,7 +1090,6 @@ namespace CutTheRopeDX.GameMain
         {
             int skinIndex = slotData.CandyIndex;
             slotData.UpImage.RemoveChild(slotData.UpSpinner);
-            slotData.DownImage.RemoveChild(slotData.DownSpinner);
 
             OmNomPreviewBuildState previewState = new();
             bool animated = skinIndex == selectedIndex;
@@ -1077,18 +1099,33 @@ namespace CutTheRopeDX.GameMain
                 OmNomSlotPreviewPolicy.Resolve(skinIndex, selectedIndex),
                 animated,
                 previewState);
-            slotData.DownPreview = CreateAndAttachOmNomPreview(
-                slotData.DownImage,
-                skinIndex,
-                GetPressedPreviewMode(skinIndex),
-                animated: false,
-                previewState);
 
             if (animated)
             {
                 activePreviewBackend = previewState.ActivePreviewBackend;
                 activePreviewObject = previewState.ActivePreviewObject;
             }
+        }
+
+        /// <summary>
+        /// Builds a slot's pressed face the first time the slot goes down. Most slots are never pressed, and the
+        /// face is as heavy as the preview itself. A slot still waiting for its preview keeps its spinner.
+        /// </summary>
+        /// <param name="slotData">Slot being pressed.</param>
+        private static void BuildOmNomPressedPreview(SlotButtonData slotData)
+        {
+            if (slotData.UpPreview == null || slotData.DownPreview != null)
+            {
+                return;
+            }
+
+            slotData.DownImage.RemoveChild(slotData.DownSpinner);
+            slotData.DownPreview = CreateAndAttachOmNomPreview(
+                slotData.DownImage,
+                slotData.CandyIndex,
+                GetPressedPreviewMode(slotData.CandyIndex),
+                animated: false,
+                new OmNomPreviewBuildState());
         }
 
         /// <summary>
