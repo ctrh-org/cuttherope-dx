@@ -2,22 +2,10 @@ namespace CutTheRopeDX.Framework.Visual
 {
     /// <summary>
     /// Holds all possible parameter types for a keyframe (action, position, scale, rotation, skew, color).
+    /// The parameters are structs stored in place, because a Flash XML skin holds tens of thousands of these.
     /// </summary>
     internal sealed class KeyFrameValue
     {
-        /// <summary>
-        /// Initializes a new <see cref="KeyFrameValue"/> with default parameter instances.
-        /// </summary>
-        public KeyFrameValue()
-        {
-            action = new ActionParams();
-            scale = new ScaleParams();
-            pos = new PosParams();
-            rotation = new RotationParams();
-            skew = new SkewParams();
-            color = new ColorParams();
-        }
-
         /// <summary>
         /// Position parameters.
         /// </summary>

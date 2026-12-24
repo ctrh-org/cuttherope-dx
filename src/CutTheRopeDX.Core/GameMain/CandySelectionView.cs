@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 
 using CutTheRopeDX.Framework;
@@ -25,8 +26,17 @@ namespace CutTheRopeDX.GameMain
         /// <summary>Number of Flash XML frames skipped for static XML Om Nom previews.</summary>
         private const int XmlPreviewSkipFrames = 14;
 
-        /// <summary>Number of Om Nom preview slots built per warmup tick.</summary>
+        /// <summary>Number of Om Nom slots (shells while warming up, previews afterwards) built per tick.</summary>
         private const int OmNomWarmupSlotsPerTick = 1;
+
+        /// <summary>Om Nom grid scroll seen on the last preview-window update.</summary>
+        private static float omNomLastScrollY;
+
+        /// <summary>Direction the Om Nom grid last scrolled: positive down, negative up.</summary>
+        private static int omNomScrollDirection;
+
+        /// <summary>Share of a slot's width the loading spinner takes.</summary>
+        private const float OmNomSpinnerWidthShare = 1f / 3f;
 
         /// <summary>Slot button data for the currently active selection mode.</summary>
         private static List<SlotButtonData> slotButtons = [];
@@ -93,8 +103,35 @@ namespace CutTheRopeDX.GameMain
             /// <summary>Preview object attached to the up-state image.</summary>
             public BaseElement UpPreview { get; set; }
 
-            /// <summary>Preview object attached to the down-state image.</summary>
+            /// <summary>Preview object attached to the down-state image, built by the slot's first press.</summary>
             public BaseElement DownPreview { get; set; }
+
+            /// <summary>Loading spinner shown on the up-state image while the slot has no preview.</summary>
+            public Image UpSpinner { get; set; }
+
+            /// <summary>Loading spinner on the down-state image, replaced by the pressed preview.</summary>
+            public Image DownSpinner { get; set; }
+        }
+
+        /// <summary>
+        /// An Om Nom slot button that reports going down before its pressed face shows, so that face can be
+        /// built only for the slots that are pressed.
+        /// </summary>
+        private sealed class OmNomSlotButton : Button
+        {
+            /// <summary>Called each time the button goes down, before the pressed face is shown.</summary>
+            public Action GoingDown { get; set; }
+
+            /// <inheritdoc />
+            public override void SetState(BUTTON_STATE s)
+            {
+                if (s == BUTTON_STATE.BUTTON_DOWN)
+                {
+                    GoingDown?.Invoke();
+                }
+
+                base.SetState(s);
+            }
         }
 
         /// <summary>
@@ -119,9 +156,6 @@ namespace CutTheRopeDX.GameMain
 
             /// <summary>Slot buttons built so far.</summary>
             public List<SlotButtonData> SlotButtons { get; } = [];
-
-            /// <summary>Preview state produced while building slots.</summary>
-            public OmNomPreviewBuildState PreviewState { get; } = new();
 
             /// <summary>Currently selected Om Nom skin index.</summary>
             public int SelectedIndex { get; init; }
@@ -711,13 +745,14 @@ namespace CutTheRopeDX.GameMain
         }
 
         /// <summary>
-        /// Preparses XML animation definitions used by Om Nom preview skins.
+        /// Preparses XML animation definitions used by Om Nom preview skins. Many skins share one file, which
+        /// is parsed once.
         /// </summary>
         private static void PreparseOmNomXmlDefinitions()
         {
-            for (int i = 0; i < OmNomSkinRegistry.XmlSkins.Count; i++)
+            foreach (string path in OmNomSkinRegistry.XmlSkins.Select(s => s.AnimationXmlPath).Distinct(StringComparer.Ordinal))
             {
-                _ = FlashXmlImporter.ParseFile(OmNomSkinRegistry.XmlSkins[i].AnimationXmlPath);
+                _ = FlashXmlImporter.ParseFile(path);
             }
 
             _ = FlashXmlImporter.ParseFile(ContentPaths.GetAnimationXmlAbsolutePath("fx_sleep.xml"));
@@ -790,8 +825,7 @@ namespace CutTheRopeDX.GameMain
                     warmupState.SelectedIndex,
                     warmupState.Layout,
                     MenuButtonId.ForOmNomSlot(itemIndex),
-                    warmupState.SlotButtons,
-                    warmupState.PreviewState);
+                    warmupState.SlotButtons);
 
                 _ = warmupState.CurrentRow.AddChild(slotButton);
                 warmupState.NextItemIndex++;
@@ -810,12 +844,13 @@ namespace CutTheRopeDX.GameMain
         /// <param name="warmupState">Completed warmup state to store.</param>
         private static void StoreCompletedOmNomWarmupState(OmNomWarmupState warmupState)
         {
+            // Slots start as shells; their previews are built near the visible rows once the grid is shown.
             modeCache.StoreState(
                 CandySelectionMode.OmNom,
                 warmupState.Grid,
                 warmupState.SlotButtons,
-                warmupState.PreviewState.ActivePreviewObject,
-                warmupState.PreviewState.ActivePreviewBackend);
+                null,
+                null);
 
             omNomWarmupState = null;
         }
@@ -901,6 +936,14 @@ namespace CutTheRopeDX.GameMain
         {
             OmNomSlotPreviewLayoutInfo layout = OmNomSlotPreviewLayout.Resolve(OmNomSlotPreviewMode.Xml);
             OmNomSkinDefinition skin = OmNomSkinRegistry.GetXmlSkinDefinition(skinIndex);
+            if (!animated)
+            {
+                GameObject frozenPose = FlashXmlTargetAnimationBackend.CreateFrozenPose(
+                    skin, GetStaticXmlPreviewState(skin), XmlPreviewSkipFrames);
+                ConfigureOmNomPreviewLayout(frozenPose, layout);
+                return frozenPose;
+            }
+
             FlashXmlTargetAnimationBackend backend = new(skin);
             GameObject previewObject = backend.TargetObject;
             ConfigureOmNomPreviewLayout(previewObject, layout);
@@ -908,42 +951,25 @@ namespace CutTheRopeDX.GameMain
             backend.Initialize(null);
             previewObject.updateable = false;
 
-            if (animated)
-            {
-                previewState.ActivePreviewBackend = backend;
-                previewState.ActivePreviewObject = previewObject;
-                backend.PlayRandomIdleVariant((min, max) => previewRandom.Next(min, max + 1));
-            }
-            else
-            {
-                PlayStaticXmlPreviewState(backend, skin);
-                backend.SkipCurrentTimelineFrames(XmlPreviewSkipFrames);
-            }
-
+            previewState.ActivePreviewBackend = backend;
+            previewState.ActivePreviewObject = previewObject;
+            backend.PlayRandomIdleVariant((min, max) => previewRandom.Next(min, max + 1));
             return previewObject;
         }
 
         /// <summary>
-        /// Plays a representative static state for an XML-backed Om Nom preview.
+        /// Gets the representative state an XML-backed Om Nom preview is frozen in.
         /// </summary>
-        /// <param name="backend">Backend that owns the preview animation.</param>
         /// <param name="skin">Skin definition for the preview.</param>
-        private static void PlayStaticXmlPreviewState(FlashXmlTargetAnimationBackend backend, OmNomSkinDefinition skin)
+        /// <returns>The state to pose in.</returns>
+        internal static TargetAnimationState GetStaticXmlPreviewState(OmNomSkinDefinition skin)
         {
-            if (string.Equals(skin.Id, OriginalFlashSkinName, StringComparison.Ordinal)
-                && skin.GetTimelineId(TargetAnimationState.IdleVariationThree) >= 0)
-            {
-                backend.Play(TargetAnimationState.IdleVariationThree);
-                return;
-            }
-
-            if (skin.GetTimelineId(TargetAnimationState.Excited) >= 0)
-            {
-                backend.Play(TargetAnimationState.Excited);
-                return;
-            }
-
-            backend.Play(TargetAnimationState.IdleLoop);
+            return string.Equals(skin.Id, OriginalFlashSkinName, StringComparison.Ordinal)
+                && skin.GetTimelineId(TargetAnimationState.IdleVariationThree) >= 0
+                ? TargetAnimationState.IdleVariationThree
+                : skin.GetTimelineId(TargetAnimationState.Excited) >= 0
+                ? TargetAnimationState.Excited
+                : TargetAnimationState.IdleLoop;
         }
 
         /// <summary>
@@ -975,22 +1001,21 @@ namespace CutTheRopeDX.GameMain
         }
 
         /// <summary>
-        /// Creates a slot button for an Om Nom skin.
+        /// Creates a slot button for an Om Nom skin as a shell: its faces carry a loading spinner, and the
+        /// preview is built later, when the slot's row nears the visible part of the grid.
         /// </summary>
         /// <param name="skinIndex">Om Nom skin index represented by the slot.</param>
         /// <param name="selectedIndex">Currently selected Om Nom skin index.</param>
         /// <param name="layout">The layout the screen is drawn at.</param>
         /// <param name="buttonId">Button identifier assigned to the slot.</param>
         /// <param name="targetSlotButtons">Slot button list that receives cached slot data.</param>
-        /// <param name="previewState">Preview build state updated when an animated preview is created.</param>
         /// <returns>The configured Om Nom slot button.</returns>
-        private static Button CreateOmNomSlotButton(
+        private static OmNomSlotButton CreateOmNomSlotButton(
             int skinIndex,
             int selectedIndex,
             SkinSelectionLayout layout,
             MenuButtonId buttonId,
-            List<SlotButtonData> targetSlotButtons,
-            OmNomPreviewBuildState previewState)
+            List<SlotButtonData> targetSlotButtons)
         {
             bool isEquipped = skinIndex == selectedIndex;
             int bgUpQuad = isEquipped ? 2 : 0;
@@ -999,7 +1024,8 @@ namespace CutTheRopeDX.GameMain
             Image slotBgUp = Image.FromResource(Resources.Img.SkinSelection, bgUpQuad);
             Image slotBgDown = Image.FromResource(Resources.Img.SkinSelection, bgDownQuad);
 
-            Button slotButton = new Button().InitWithUpElementDownElementandID(slotBgUp, slotBgDown, buttonId);
+            OmNomSlotButton slotButton = new();
+            _ = slotButton.InitWithUpElementDownElementandID(slotBgUp, slotBgDown, buttonId);
             slotButton.delegateButtonDelegate = currentButtonDelegate;
 
             SlotButtonData slotButtonData = new()
@@ -1008,23 +1034,136 @@ namespace CutTheRopeDX.GameMain
                 Slot = slotButton,
                 UpImage = slotBgUp,
                 DownImage = slotBgDown,
-                UpPreview = CreateAndAttachOmNomPreview(
-                    slotBgUp,
-                    skinIndex,
-                    OmNomSlotPreviewPolicy.Resolve(skinIndex, selectedIndex),
-                    animated: skinIndex == selectedIndex,
-                    previewState),
-                DownPreview = CreateAndAttachOmNomPreview(
-                    slotBgDown,
-                    skinIndex,
-                    GetPressedPreviewMode(skinIndex),
-                    animated: false,
-                    previewState)
+                UpSpinner = CreateOmNomSpinner(slotBgUp),
+                DownSpinner = CreateOmNomSpinner(slotBgDown),
             };
+            _ = slotBgUp.AddChild(slotButtonData.UpSpinner);
+            _ = slotBgDown.AddChild(slotButtonData.DownSpinner);
+            slotButton.GoingDown = () => BuildOmNomPressedPreview(slotButtonData);
 
             SizeSlot(slotButtonData, layout);
             targetSlotButtons.Add(slotButtonData);
             return slotButton;
+        }
+
+        /// <summary>
+        /// Creates the loading spinner a slot shows until its preview is built, turning once a second the way
+        /// the processing overlay's does, centered where the preview's Om Nom stands.
+        /// </summary>
+        /// <param name="face">Slot face the spinner is sized against.</param>
+        /// <returns>The spinner, not yet attached.</returns>
+        private static Image CreateOmNomSpinner(Image face)
+        {
+            Image spinner = Image.FromResource(Resources.Img.MenuProcessingHd, 0);
+            Timeline timeline = new Timeline().InitWithMaxKeyFramesOnTrack(2);
+            timeline.AddKeyFrame(KeyFrame.MakeRotation(0, KeyFrame.TransitionType.FRAME_TRANSITION_LINEAR, 0f));
+            timeline.AddKeyFrame(KeyFrame.MakeRotation(360, KeyFrame.TransitionType.FRAME_TRANSITION_LINEAR, 1f));
+            timeline.SetTimelineLoopType(Timeline.LoopType.TIMELINE_REPLAY);
+            _ = spinner.AddTimeline(timeline);
+            spinner.PlayTimeline(0);
+
+            spinner.anchor = spinner.parentAnchor = 18;
+            spinner.y = OmNomSlotPreviewLayout.Resolve(OmNomSlotPreviewMode.Xml).YOffset;
+            if (spinner.width > 0)
+            {
+                spinner.scaleX = spinner.scaleY = face.width * OmNomSpinnerWidthShare / spinner.width;
+            }
+
+            return spinner;
+        }
+
+        /// <summary>
+        /// Replaces a shell slot's spinner with its preview. The pressed face waits for a press.
+        /// </summary>
+        /// <param name="slotData">Slot to build.</param>
+        /// <param name="selectedIndex">Currently selected Om Nom skin index; that slot's preview is animated.</param>
+        private static void BuildOmNomSlotPreviews(SlotButtonData slotData, int selectedIndex)
+        {
+            int skinIndex = slotData.CandyIndex;
+            slotData.UpImage.RemoveChild(slotData.UpSpinner);
+
+            OmNomPreviewBuildState previewState = new();
+            bool animated = skinIndex == selectedIndex;
+            slotData.UpPreview = CreateAndAttachOmNomPreview(
+                slotData.UpImage,
+                skinIndex,
+                OmNomSlotPreviewPolicy.Resolve(skinIndex, selectedIndex),
+                animated,
+                previewState);
+
+            if (animated)
+            {
+                activePreviewBackend = previewState.ActivePreviewBackend;
+                activePreviewObject = previewState.ActivePreviewObject;
+            }
+        }
+
+        /// <summary>
+        /// Builds a slot's pressed face the first time the slot goes down. Most slots are never pressed. A slot still waiting for its preview keeps its spinner.
+        /// </summary>
+        /// <param name="slotData">Slot being pressed.</param>
+        private static void BuildOmNomPressedPreview(SlotButtonData slotData)
+        {
+            if (slotData.UpPreview == null || slotData.DownPreview != null)
+            {
+                return;
+            }
+
+            slotData.DownImage.RemoveChild(slotData.DownSpinner);
+            slotData.DownPreview = CreateAndAttachOmNomPreview(
+                slotData.DownImage,
+                slotData.CandyIndex,
+                GetPressedPreviewMode(slotData.CandyIndex),
+                animated: false,
+                new OmNomPreviewBuildState());
+        }
+
+        /// <summary>
+        /// Builds the missing previews on the rows near the visible part of the Om Nom grid, a few each tick, in
+        /// <see cref="OmNomSlotPreviewPolicy.BuildOrder"/>'s order. A built preview is kept: the largest skins take
+        /// tens of milliseconds to build, so giving previews back would stall every scroll back over them.
+        /// </summary>
+        private static void UpdateOmNomPreviewWindow()
+        {
+            if (currentContainer == null || slotButtons.Count == 0 || omNomXmlPreparseTask is { IsCompleted: false })
+            {
+                return;
+            }
+
+            SkinSelectionLayout layout = CurrentLayout();
+            int columns = Math.Max(1, layout.Columns);
+            int rowCount = (slotButtons.Count + columns - 1) / columns;
+            float scrollY = currentContainer.GetScroll().Y;
+            float rowPitch = layout.RowHeight + layout.RowSpacing;
+            (int First, int Last) wanted = OmNomSlotPreviewPolicy.WantedRows(
+                scrollY, currentContainer.height, rowPitch, rowCount);
+            (int First, int Last) visible = OmNomSlotPreviewPolicy.WantedRows(
+                scrollY, currentContainer.height, rowPitch, rowCount, margin: 0);
+            if (scrollY != omNomLastScrollY)
+            {
+                omNomScrollDirection = Math.Sign(scrollY - omNomLastScrollY);
+                omNomLastScrollY = scrollY;
+            }
+
+            int selectedIndex = OmNomSkinRegistry.GetSelectedSkinIndex();
+            int budget = OmNomWarmupSlotsPerTick;
+            foreach (int row in OmNomSlotPreviewPolicy.BuildOrder(
+                wanted, visible, selectedIndex / columns, omNomScrollDirection))
+            {
+                for (int i = row * columns; i < Math.Min(slotButtons.Count, (row + 1) * columns); i++)
+                {
+                    if (slotButtons[i].UpPreview != null)
+                    {
+                        continue;
+                    }
+
+                    BuildOmNomSlotPreviews(slotButtons[i], selectedIndex);
+                    if (--budget == 0)
+                    {
+                        return;
+                    }
+                }
+            }
         }
 
         /// <summary>
@@ -1058,10 +1197,18 @@ namespace CutTheRopeDX.GameMain
                 return;
             }
 
-            if (slotData.UpPreview != null)
+            if (slotData.UpPreview == null)
             {
-                slotData.UpImage.RemoveChild(slotData.UpPreview);
+                // A shell: the newly selected slot is built at once; a deselected one waits for its row.
+                if (animated)
+                {
+                    BuildOmNomSlotPreviews(slotData, slotData.CandyIndex);
+                }
+
+                return;
             }
+
+            slotData.UpImage.RemoveChild(slotData.UpPreview);
 
             OmNomPreviewBuildState previewState = new();
             slotData.UpPreview = CreateAndAttachOmNomPreview(
@@ -1095,7 +1242,7 @@ namespace CutTheRopeDX.GameMain
         public static void SelectOmNomSlot(int newSelectedIndex)
         {
             int previousSelectedIndex = -1;
-            for (int i = 0; i < slotButtons.Count; i++)
+            for (int i = 0; activePreviewObject != null && i < slotButtons.Count; i++)
             {
                 if (ReferenceEquals(slotButtons[i].UpPreview, activePreviewObject))
                 {
@@ -1130,6 +1277,11 @@ namespace CutTheRopeDX.GameMain
         public static void Update(float delta)
         {
             WarmOmNomGridIncrementally();
+
+            if (currentMode == CandySelectionMode.OmNom)
+            {
+                UpdateOmNomPreviewWindow();
+            }
 
             if (currentMode == CandySelectionMode.OmNom && activePreviewObject != null)
             {

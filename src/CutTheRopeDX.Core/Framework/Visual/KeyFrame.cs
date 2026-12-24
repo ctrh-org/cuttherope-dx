@@ -11,8 +11,17 @@ namespace CutTheRopeDX.Framework.Visual
         /// Initializes a new <see cref="KeyFrame"/> with default values.
         /// </summary>
         public KeyFrame()
+            : this(new KeyFrameValue())
         {
-            value = new KeyFrameValue();
+        }
+
+        /// <summary>
+        /// Initializes a new <see cref="KeyFrame"/> that holds <paramref name="value"/>.
+        /// </summary>
+        /// <param name="value">Parameter values for the keyframe.</param>
+        private KeyFrame(KeyFrameValue value)
+        {
+            this.value = value;
         }
 
         /// <summary>
@@ -25,12 +34,11 @@ namespace CutTheRopeDX.Framework.Visual
         {
             KeyFrameValue keyFrameValue = new();
             keyFrameValue.action.actionSet = actions;
-            return new KeyFrame
+            return new KeyFrame(keyFrameValue)
             {
                 timeOffset = time,
                 trackType = Track.TrackType.TRACK_ACTION,
-                transitionType = TransitionType.FRAME_TRANSITION_LINEAR,
-                value = keyFrameValue
+                transitionType = TransitionType.FRAME_TRANSITION_LINEAR
             };
         }
 
@@ -61,12 +69,11 @@ namespace CutTheRopeDX.Framework.Visual
             KeyFrameValue keyFrameValue = new();
             keyFrameValue.pos.x = x;
             keyFrameValue.pos.y = y;
-            return new KeyFrame
+            return new KeyFrame(keyFrameValue)
             {
                 timeOffset = time,
                 trackType = Track.TrackType.TRACK_POSITION,
-                transitionType = transition,
-                value = keyFrameValue
+                transitionType = transition
             };
         }
 
@@ -83,12 +90,11 @@ namespace CutTheRopeDX.Framework.Visual
             KeyFrameValue keyFrameValue = new();
             keyFrameValue.scale.scaleX = x;
             keyFrameValue.scale.scaleY = y;
-            return new KeyFrame
+            return new KeyFrame(keyFrameValue)
             {
                 timeOffset = time,
                 trackType = Track.TrackType.TRACK_SCALE,
-                transitionType = transition,
-                value = keyFrameValue
+                transitionType = transition
             };
         }
 
@@ -103,12 +109,11 @@ namespace CutTheRopeDX.Framework.Visual
         {
             KeyFrameValue keyFrameValue = new();
             keyFrameValue.rotation.angle = r;
-            return new KeyFrame
+            return new KeyFrame(keyFrameValue)
             {
                 timeOffset = time,
                 trackType = Track.TrackType.TRACK_ROTATION,
-                transitionType = transition,
-                value = keyFrameValue
+                transitionType = transition
             };
         }
 
@@ -125,12 +130,11 @@ namespace CutTheRopeDX.Framework.Visual
             KeyFrameValue keyFrameValue = new();
             keyFrameValue.skew.skewX = x;
             keyFrameValue.skew.skewY = y;
-            return new KeyFrame
+            return new KeyFrame(keyFrameValue)
             {
                 timeOffset = time,
                 trackType = Track.TrackType.TRACK_SKEW,
-                transitionType = transition,
-                value = keyFrameValue
+                transitionType = transition
             };
         }
 
@@ -145,12 +149,11 @@ namespace CutTheRopeDX.Framework.Visual
         {
             KeyFrameValue keyFrameValue = new();
             keyFrameValue.color.rgba = c;
-            return new KeyFrame
+            return new KeyFrame(keyFrameValue)
             {
                 timeOffset = time,
                 trackType = Track.TrackType.TRACK_COLOR,
-                transitionType = transition,
-                value = keyFrameValue
+                transitionType = transition
             };
         }
 

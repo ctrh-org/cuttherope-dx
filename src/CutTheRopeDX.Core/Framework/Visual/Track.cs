@@ -214,11 +214,10 @@ namespace CutTheRopeDX.Framework.Visual
                         break;
                     case TrackType.TRACK_COLOR:
                         {
-                            ColorParams perSecond = currentStepPerSecond.value.color;
-                            perSecond.rgba.RedColor *= 2f;
-                            perSecond.rgba.GreenColor *= 2f;
-                            perSecond.rgba.BlueColor *= 2f;
-                            perSecond.rgba.AlphaChannel *= 2f;
+                            currentStepPerSecond.value.color.rgba.RedColor *= 2f;
+                            currentStepPerSecond.value.color.rgba.GreenColor *= 2f;
+                            currentStepPerSecond.value.color.rgba.BlueColor *= 2f;
+                            currentStepPerSecond.value.color.rgba.AlphaChannel *= 2f;
                             currentStepAcceleration.value.color.rgba.RedColor = currentStepPerSecond.value.color.rgba.RedColor / duration;
                             currentStepAcceleration.value.color.rgba.GreenColor = currentStepPerSecond.value.color.rgba.GreenColor / duration;
                             currentStepAcceleration.value.color.rgba.BlueColor = currentStepPerSecond.value.color.rgba.BlueColor / duration;
@@ -232,11 +231,10 @@ namespace CutTheRopeDX.Framework.Visual
                             }
                             else
                             {
-                                ColorParams acceleration = currentStepAcceleration.value.color;
-                                acceleration.rgba.RedColor *= -1f;
-                                acceleration.rgba.GreenColor *= -1f;
-                                acceleration.rgba.BlueColor *= -1f;
-                                acceleration.rgba.AlphaChannel *= -1f;
+                                currentStepAcceleration.value.color.rgba.RedColor *= -1f;
+                                currentStepAcceleration.value.color.rgba.GreenColor *= -1f;
+                                currentStepAcceleration.value.color.rgba.BlueColor *= -1f;
+                                currentStepAcceleration.value.color.rgba.AlphaChannel *= -1f;
                             }
                             break;
                         }
@@ -760,8 +758,8 @@ namespace CutTheRopeDX.Framework.Visual
                         }
                     case TrackType.TRACK_COLOR:
                         {
-                            // ColorParams is a reference type, so the acceleration must be folded
-                            // into the speed exactly once per frame, and the speed read before it.
+                            // keyFrame can be currentStepPerSecond itself, so the speed is read before the
+                            // acceleration is folded into it, exactly once per frame.
                             float accelDeltaRed = thiss.currentStepAcceleration.value.color.rgba.RedColor * delta;
                             float accelDeltaGreen = thiss.currentStepAcceleration.value.color.rgba.GreenColor * delta;
                             float accelDeltaBlue = thiss.currentStepAcceleration.value.color.rgba.BlueColor * delta;
@@ -770,11 +768,10 @@ namespace CutTheRopeDX.Framework.Visual
                             float speedGreen = keyFrame.value.color.rgba.GreenColor;
                             float speedBlue = keyFrame.value.color.rgba.BlueColor;
                             float speedAlpha = keyFrame.value.color.rgba.AlphaChannel;
-                            ColorParams speed = thiss.currentStepPerSecond.value.color;
-                            speed.rgba.RedColor += accelDeltaRed;
-                            speed.rgba.GreenColor += accelDeltaGreen;
-                            speed.rgba.BlueColor += accelDeltaBlue;
-                            speed.rgba.AlphaChannel += accelDeltaAlpha;
+                            thiss.currentStepPerSecond.value.color.rgba.RedColor += accelDeltaRed;
+                            thiss.currentStepPerSecond.value.color.rgba.GreenColor += accelDeltaGreen;
+                            thiss.currentStepPerSecond.value.color.rgba.BlueColor += accelDeltaBlue;
+                            thiss.currentStepPerSecond.value.color.rgba.AlphaChannel += accelDeltaAlpha;
                             BaseElement element = timeline.element;
                             element.color.RedColor += (speedRed + (accelDeltaRed / 2f)) * delta;
                             element.color.GreenColor += (speedGreen + (accelDeltaGreen / 2f)) * delta;

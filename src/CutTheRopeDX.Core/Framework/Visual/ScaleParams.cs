@@ -3,7 +3,7 @@ namespace CutTheRopeDX.Framework.Visual
     /// <summary>
     /// Holds X/Y scale factors used as a keyframe parameter in timeline tracks.
     /// </summary>
-    internal sealed class ScaleParams
+    internal struct ScaleParams
     {
         /// <summary>
         /// Horizontal scale factor.
