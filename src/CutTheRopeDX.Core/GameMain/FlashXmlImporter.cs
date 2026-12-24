@@ -114,7 +114,7 @@ namespace CutTheRopeDX.GameMain
     /// <summary>
     /// Single-value Flash keyframe.
     /// </summary>
-    public sealed class FlashXmlFloat1KeyFrame
+    public readonly record struct FlashXmlFloat1KeyFrame
     {
         /// <summary>Keyframe value.</summary>
         public float Value { get; init; }
@@ -129,7 +129,7 @@ namespace CutTheRopeDX.GameMain
     /// <summary>
     /// Two-value Flash keyframe.
     /// </summary>
-    public sealed class FlashXmlFloat2KeyFrame
+    public readonly record struct FlashXmlFloat2KeyFrame
     {
         /// <summary>First keyframe value.</summary>
         public float X { get; init; }
@@ -147,7 +147,7 @@ namespace CutTheRopeDX.GameMain
     /// <summary>
     /// Four-value Flash keyframe.
     /// </summary>
-    public sealed class FlashXmlFloat4KeyFrame
+    public readonly record struct FlashXmlFloat4KeyFrame
     {
         /// <summary>First keyframe value.</summary>
         public float A { get; init; }
@@ -171,7 +171,7 @@ namespace CutTheRopeDX.GameMain
     /// <summary>
     /// Group of Flash XML actions that should run on the same keyframe.
     /// </summary>
-    public sealed class FlashXmlActionGroupKeyFrame
+    public readonly record struct FlashXmlActionGroupKeyFrame
     {
         /// <summary>Flash interpolation code for the action keyframe.</summary>
         public int Interpolation { get; init; }
@@ -180,25 +180,25 @@ namespace CutTheRopeDX.GameMain
         public float TimeOffset { get; init; }
 
         /// <summary>Actions to execute on the keyframe.</summary>
-        public IReadOnlyList<FlashXmlActionCommand> Actions { get; init; } = [];
+        public required IReadOnlyList<FlashXmlActionCommand> Actions { get; init; }
     }
 
     /// <summary>
     /// Flash XML action command exported in an action track.
     /// </summary>
-    public sealed class FlashXmlActionCommand
+    public readonly record struct FlashXmlActionCommand
     {
         /// <summary>Flash action command identifier.</summary>
-        public string Command { get; init; } = string.Empty;
+        public required string Command { get; init; }
 
         /// <summary>Action target name, or self for the current part.</summary>
-        public string Target { get; init; } = string.Empty;
+        public required string Target { get; init; }
 
         /// <summary>First exported action parameter.</summary>
-        public string Param1 { get; init; } = string.Empty;
+        public required string Param1 { get; init; }
 
         /// <summary>Second exported action parameter.</summary>
-        public string Param2 { get; init; } = string.Empty;
+        public required string Param2 { get; init; }
     }
 
     /// <summary>
@@ -260,10 +260,11 @@ namespace CutTheRopeDX.GameMain
                 throw new InvalidOperationException($"Unexpected root element '{root.Name.LocalName}'.");
             }
 
+            HashSet<string> texts = new(StringComparer.Ordinal);
             List<FlashXmlPartDefinition> parts = [];
             foreach (XElement imageNode in root.Elements("Image"))
             {
-                parts.Add(ParseImageNode(imageNode));
+                parts.Add(ParseImageNode(imageNode, texts));
             }
 
             Dictionary<int, float> rootTimelines = [];
@@ -272,10 +273,10 @@ namespace CutTheRopeDX.GameMain
             {
                 int timelineId = ParseIntOrZero(timelineNode.Attribute("ID")?.Value);
                 string actionTrack = timelineNode.Element("Action")?.Value ?? string.Empty;
-                List<FlashXmlActionGroupKeyFrame> groupedActions = ParseActionTrack(actionTrack);
+                FlashXmlActionGroupKeyFrame[] groupedActions = ParseActionTrack(actionTrack, texts);
 
                 float duration = 0f;
-                for (int i = 0; i < groupedActions.Count; i++)
+                for (int i = 0; i < groupedActions.Length; i++)
                 {
                     duration += groupedActions[i].TimeOffset;
                 }
@@ -304,13 +305,14 @@ namespace CutTheRopeDX.GameMain
         /// Parses an image node into a part definition.
         /// </summary>
         /// <param name="imageNode">Flash XML image element to parse.</param>
+        /// <param name="texts">Action texts seen so far in the file, so that equal ones share a string.</param>
         /// <returns>The parsed image part definition.</returns>
-        private static FlashXmlPartDefinition ParseImageNode(XElement imageNode)
+        private static FlashXmlPartDefinition ParseImageNode(XElement imageNode, HashSet<string> texts)
         {
             Dictionary<int, FlashXmlTimelineDefinition> timelines = [];
             foreach (XElement timelineNode in imageNode.Elements("Timeline"))
             {
-                FlashXmlTimelineDefinition timeline = ParseImageTimeline(timelineNode);
+                FlashXmlTimelineDefinition timeline = ParseImageTimeline(timelineNode, texts);
                 timelines[timeline.Id] = timeline;
             }
 
@@ -368,11 +370,12 @@ namespace CutTheRopeDX.GameMain
         }
 
         /// <summary>
-        /// Parses an image timeline node into per-track keyframe lists.
+        /// Parses an image timeline node into per-track keyframes.
         /// </summary>
         /// <param name="timelineNode">Flash XML timeline element to parse.</param>
+        /// <param name="texts">Action texts seen so far in the file, so that equal ones share a string.</param>
         /// <returns>The parsed image timeline definition.</returns>
-        private static FlashXmlTimelineDefinition ParseImageTimeline(XElement timelineNode)
+        private static FlashXmlTimelineDefinition ParseImageTimeline(XElement timelineNode, HashSet<string> texts)
         {
             return new FlashXmlTimelineDefinition
             {
@@ -382,7 +385,7 @@ namespace CutTheRopeDX.GameMain
                 RotationKeyFrames = ParseFloat1Track(timelineNode.Element("Rot")?.Value),
                 SkewKeyFrames = ParseFloat2Track(timelineNode.Element("Skew")?.Value, expectedArity: 2),
                 ColorKeyFrames = ParseFloat4Track(timelineNode.Element("Color")?.Value),
-                ActionKeyFrames = ParseActionTrack(timelineNode.Element("Action")?.Value)
+                ActionKeyFrames = ParseActionTrack(timelineNode.Element("Action")?.Value, texts)
             };
         }
 
@@ -390,8 +393,8 @@ namespace CutTheRopeDX.GameMain
         /// Parses a single-value Flash track into keyframes.
         /// </summary>
         /// <param name="rawTrack">Raw track string from the XML element.</param>
-        /// <returns>The parsed single-value keyframes, or an empty list when the track is empty.</returns>
-        private static List<FlashXmlFloat1KeyFrame> ParseFloat1Track(string rawTrack)
+        /// <returns>The parsed single-value keyframes, or an empty array when the track is empty.</returns>
+        private static FlashXmlFloat1KeyFrame[] ParseFloat1Track(string rawTrack)
         {
             if (string.IsNullOrWhiteSpace(rawTrack))
             {
@@ -411,7 +414,7 @@ namespace CutTheRopeDX.GameMain
                 });
             }
 
-            return keyFrames;
+            return [.. keyFrames];
         }
 
         /// <summary>
@@ -419,8 +422,8 @@ namespace CutTheRopeDX.GameMain
         /// </summary>
         /// <param name="rawTrack">Raw track string from the XML element.</param>
         /// <param name="expectedArity">Number of comma-separated values expected in each token.</param>
-        /// <returns>The parsed two-value keyframes, or an empty list when the track is empty.</returns>
-        private static List<FlashXmlFloat2KeyFrame> ParseFloat2Track(string rawTrack, int expectedArity)
+        /// <returns>The parsed two-value keyframes, or an empty array when the track is empty.</returns>
+        private static FlashXmlFloat2KeyFrame[] ParseFloat2Track(string rawTrack, int expectedArity)
         {
             if (string.IsNullOrWhiteSpace(rawTrack))
             {
@@ -447,15 +450,15 @@ namespace CutTheRopeDX.GameMain
                 });
             }
 
-            return keyFrames;
+            return [.. keyFrames];
         }
 
         /// <summary>
         /// Parses a four-value Flash track into keyframes.
         /// </summary>
         /// <param name="rawTrack">Raw track string from the XML element.</param>
-        /// <returns>The parsed four-value keyframes, or an empty list when the track is empty.</returns>
-        private static List<FlashXmlFloat4KeyFrame> ParseFloat4Track(string rawTrack)
+        /// <returns>The parsed four-value keyframes, or an empty array when the track is empty.</returns>
+        private static FlashXmlFloat4KeyFrame[] ParseFloat4Track(string rawTrack)
         {
             if (string.IsNullOrWhiteSpace(rawTrack))
             {
@@ -484,15 +487,16 @@ namespace CutTheRopeDX.GameMain
                 });
             }
 
-            return keyFrames;
+            return [.. keyFrames];
         }
 
         /// <summary>
         /// Parses a Flash action track and groups actions that belong to the same keyframe.
         /// </summary>
         /// <param name="rawTrack">Raw action track string from the XML element.</param>
-        /// <returns>The parsed action keyframe groups, or an empty list when the track is empty.</returns>
-        private static List<FlashXmlActionGroupKeyFrame> ParseActionTrack(string rawTrack)
+        /// <param name="texts">Action texts seen so far in the file, so that equal ones share a string.</param>
+        /// <returns>The parsed action keyframe groups, or an empty array when the track is empty.</returns>
+        private static FlashXmlActionGroupKeyFrame[] ParseActionTrack(string rawTrack, HashSet<string> texts)
         {
             if (string.IsNullOrWhiteSpace(rawTrack))
             {
@@ -531,10 +535,10 @@ namespace CutTheRopeDX.GameMain
 
                 current.Actions.Add(new FlashXmlActionCommand
                 {
-                    Command = actionParts[0],
-                    Target = actionParts[1],
-                    Param1 = actionParts[2],
-                    Param2 = actionParts[3]
+                    Command = Share(actionParts[0], texts),
+                    Target = Share(actionParts[1], texts),
+                    Param1 = Share(actionParts[2], texts),
+                    Param2 = Share(actionParts[3], texts)
                 });
             }
 
@@ -543,7 +547,24 @@ namespace CutTheRopeDX.GameMain
                 groups.Add(current.Build());
             }
 
-            return groups;
+            return [.. groups];
+        }
+
+        /// <summary>
+        /// Gets the first string seen with the same text, so that repeated action texts are held once.
+        /// </summary>
+        /// <param name="text">Text to look up.</param>
+        /// <param name="texts">Texts seen so far; <paramref name="text"/> is added when new.</param>
+        /// <returns>The shared string.</returns>
+        private static string Share(string text, HashSet<string> texts)
+        {
+            if (texts.TryGetValue(text, out string shared))
+            {
+                return shared;
+            }
+
+            _ = texts.Add(text);
+            return text;
         }
 
         /// <summary>
