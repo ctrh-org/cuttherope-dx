@@ -1,3 +1,4 @@
+using System;
 using System.Globalization;
 
 namespace CutTheRopeDX.Helpers
@@ -13,6 +14,16 @@ namespace CutTheRopeDX.Helpers
         /// <param name="value">The string to parse.</param>
         /// <returns>The parsed integer, or 0 if parsing fails.</returns>
         public static int ParseIntOrZero(string value)
+        {
+            return int.TryParse(value, out int parsed) ? parsed : 0;
+        }
+
+        /// <summary>
+        /// Parses an integer from text, returning 0 if it is empty or not a valid integer.
+        /// </summary>
+        /// <param name="value">The text to parse.</param>
+        /// <returns>The parsed integer, or 0 if parsing fails.</returns>
+        public static int ParseIntOrZero(ReadOnlySpan<char> value)
         {
             return int.TryParse(value, out int parsed) ? parsed : 0;
         }
@@ -39,6 +50,17 @@ namespace CutTheRopeDX.Helpers
         /// <param name="value">The string to parse.</param>
         /// <returns>The parsed float, or 0 if parsing fails.</returns>
         public static float ParseFloatOrZero(string value)
+        {
+            return float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out float parsed) ? parsed : 0f;
+        }
+
+        /// <summary>
+        /// Parses a floating-point number from text using invariant culture, returning 0 if it is empty or not a
+        /// valid number.
+        /// </summary>
+        /// <param name="value">The text to parse.</param>
+        /// <returns>The parsed float, or 0 if parsing fails.</returns>
+        public static float ParseFloatOrZero(ReadOnlySpan<char> value)
         {
             return float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out float parsed) ? parsed : 0f;
         }

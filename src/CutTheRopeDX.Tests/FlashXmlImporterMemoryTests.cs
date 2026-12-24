@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 
 using CutTheRopeDX.GameMain;
+using CutTheRopeDX.Helpers;
 
 using Xunit;
 
@@ -55,6 +57,25 @@ namespace CutTheRopeDX.Tests
 
             Assert.NotEmpty(texts);
             Assert.Equal(texts.Distinct(StringComparer.Ordinal).Count(), texts.Count);
+        }
+
+        [Fact]
+        public void ParsingLeavesLittleGarbage()
+        {
+            // The browser never gives memory back once its heap has grown, so what parsing throws away counts too.
+            // The budget is a little over what the result itself takes.
+            _ = HeadlessGame.Boot();
+            string path = OmNomSkinRegistry.XmlSkins.Single(s => s.Id == "OM_NOM_DAILY").AnimationXmlPath;
+            using Stream xml = ContentPaths.OpenStream(path);
+            _ = FlashXmlFileParser.Parse(xml);
+            xml.Position = 0;
+
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            FlashXmlAnimationDefinition definition = FlashXmlFileParser.Parse(xml);
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.NotEmpty(definition.Parts);
+            Assert.True(allocated < 4 * xml.Length, $"{allocated:N0} bytes allocated for {xml.Length:N0} bytes of XML");
         }
 
         private static IEnumerable<FlashXmlTimelineDefinition> DailyTimelines()
