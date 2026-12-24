@@ -39,12 +39,15 @@ namespace CutTheRopeDX.Tests
         }
 
         [Fact]
-        public void FortyFourSkinsWithDailyAppended()
+        public void FortySevenSkinsWithDailyAppended()
         {
-            Assert.Equal(44, OmNomSkinRegistry.TotalSkinCount);
+            Assert.Equal(47, OmNomSkinRegistry.TotalSkinCount);
             Assert.Equal(ExistingIdsInOrder, OmNomSkinRegistry.XmlSkins.Take(15).Select(s => s.Id));
             Assert.Equal("OM_NOM_DAILY", OmNomSkinRegistry.XmlSkins[15].Id);
             Assert.All(OmNomSkinRegistry.XmlSkins.Skip(15), s => Assert.StartsWith("OM_NOM_DAILY", s.Id, StringComparison.Ordinal));
+            Assert.Equal(
+                ["OM_NOM_DAILY_CAMP", "OM_NOM_DAILY_LEAGUE_1", "OM_NOM_DAILY_LEAGUE_2", "OM_NOM_DAILY_LEAGUE_3"],
+                OmNomSkinRegistry.XmlSkins.Skip(42).Select(s => s.Id));
         }
 
         [Fact]
@@ -53,10 +56,10 @@ namespace CutTheRopeDX.Tests
             int previous = Preferences.GetIntForKey("PREFS_SELECTED_OMNOM");
             try
             {
-                Preferences.SetIntForKey(44, "PREFS_SELECTED_OMNOM", false);
+                Preferences.SetIntForKey(47, "PREFS_SELECTED_OMNOM", false);
                 Assert.Equal(0, OmNomSkinRegistry.GetSelectedSkinIndex());
-                Preferences.SetIntForKey(43, "PREFS_SELECTED_OMNOM", false);
-                Assert.Equal(43, OmNomSkinRegistry.GetSelectedSkinIndex());
+                Preferences.SetIntForKey(46, "PREFS_SELECTED_OMNOM", false);
+                Assert.Equal(46, OmNomSkinRegistry.GetSelectedSkinIndex());
             }
             finally
             {
@@ -75,6 +78,22 @@ namespace CutTheRopeDX.Tests
             Assert.True(names.Length > body + hat, "the XML holds other groups the Pirate must not build");
 
             Assert.Equal(body + hat, Backend("OM_NOM_DAILY_PIRATE").TargetObject.ChildsCount());
+        }
+
+        [Theory]
+        [InlineData("OM_NOM_DAILY_LEAGUE_1", "Skin28League1/")]
+        [InlineData("OM_NOM_DAILY_LEAGUE_2", "Skin29League2/")]
+        [InlineData("OM_NOM_DAILY_LEAGUE_3", "Skin30League3/")]
+        public void LeagueWingsDrawOverTheSproutAndBehindTheBody(string id, string group)
+        {
+            string[] names = [.. FlashXmlImporter.ParseFile(Skin(id).AnimationXmlPath).Parts.Select(p => p.Name)];
+            int[] wings = [.. Enumerable.Range(0, names.Length).Where(i => names[i].StartsWith(group, StringComparison.Ordinal))];
+            int lastSprout = Array.FindLastIndex(names, n => n.StartsWith("Sprout/", StringComparison.Ordinal));
+            int firstBody = Array.FindIndex(names, n => !n.Contains('/', StringComparison.Ordinal));
+
+            Assert.Equal(3, wings.Length);
+            Assert.InRange(wings[0], lastSprout + 1, firstBody - 1);
+            Assert.InRange(wings[^1], lastSprout + 1, firstBody - 1);
         }
 
         [Fact]
@@ -120,6 +139,7 @@ namespace CutTheRopeDX.Tests
         [Theory]
         [InlineData("OM_NOM_DAILY_PIRATE")]
         [InlineData("OM_NOM_DAILY_CINEMA_GLASSES")]
+        [InlineData("OM_NOM_DAILY_LEAGUE_3")]
         public void ChewingMovesNothingBetweenFrames(string id)
         {
             // Daily's Chew is stepped: hats and glasses take a new pose only when the body takes a new frame.

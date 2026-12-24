@@ -26,6 +26,7 @@ namespace CutTheRopeDX.Tests
         [InlineData("OM_NOM_DAILY")]
         [InlineData("OM_NOM_DAILY_PIRATE")]
         [InlineData("OM_NOM_DAILY_CAMP")]
+        [InlineData("OM_NOM_DAILY_LEAGUE_3")]
         public void DailySkinsShareDailysRecordings(string id)
         {
             OmNomSkinDefinition skin = Skin(id);
