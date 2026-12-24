@@ -936,6 +936,14 @@ namespace CutTheRopeDX.GameMain
         {
             OmNomSlotPreviewLayoutInfo layout = OmNomSlotPreviewLayout.Resolve(OmNomSlotPreviewMode.Xml);
             OmNomSkinDefinition skin = OmNomSkinRegistry.GetXmlSkinDefinition(skinIndex);
+            if (!animated)
+            {
+                GameObject frozenPose = FlashXmlTargetAnimationBackend.CreateFrozenPose(
+                    skin, GetStaticXmlPreviewState(skin), XmlPreviewSkipFrames);
+                ConfigureOmNomPreviewLayout(frozenPose, layout);
+                return frozenPose;
+            }
+
             FlashXmlTargetAnimationBackend backend = new(skin);
             GameObject previewObject = backend.TargetObject;
             ConfigureOmNomPreviewLayout(previewObject, layout);
@@ -943,42 +951,25 @@ namespace CutTheRopeDX.GameMain
             backend.Initialize(null);
             previewObject.updateable = false;
 
-            if (animated)
-            {
-                previewState.ActivePreviewBackend = backend;
-                previewState.ActivePreviewObject = previewObject;
-                backend.PlayRandomIdleVariant((min, max) => previewRandom.Next(min, max + 1));
-            }
-            else
-            {
-                PlayStaticXmlPreviewState(backend, skin);
-                backend.SkipCurrentTimelineFrames(XmlPreviewSkipFrames);
-            }
-
+            previewState.ActivePreviewBackend = backend;
+            previewState.ActivePreviewObject = previewObject;
+            backend.PlayRandomIdleVariant((min, max) => previewRandom.Next(min, max + 1));
             return previewObject;
         }
 
         /// <summary>
-        /// Plays a representative static state for an XML-backed Om Nom preview.
+        /// Gets the representative state an XML-backed Om Nom preview is frozen in.
         /// </summary>
-        /// <param name="backend">Backend that owns the preview animation.</param>
         /// <param name="skin">Skin definition for the preview.</param>
-        private static void PlayStaticXmlPreviewState(FlashXmlTargetAnimationBackend backend, OmNomSkinDefinition skin)
+        /// <returns>The state to pose in.</returns>
+        internal static TargetAnimationState GetStaticXmlPreviewState(OmNomSkinDefinition skin)
         {
-            if (string.Equals(skin.Id, OriginalFlashSkinName, StringComparison.Ordinal)
-                && skin.GetTimelineId(TargetAnimationState.IdleVariationThree) >= 0)
-            {
-                backend.Play(TargetAnimationState.IdleVariationThree);
-                return;
-            }
-
-            if (skin.GetTimelineId(TargetAnimationState.Excited) >= 0)
-            {
-                backend.Play(TargetAnimationState.Excited);
-                return;
-            }
-
-            backend.Play(TargetAnimationState.IdleLoop);
+            return string.Equals(skin.Id, OriginalFlashSkinName, StringComparison.Ordinal)
+                && skin.GetTimelineId(TargetAnimationState.IdleVariationThree) >= 0
+                ? TargetAnimationState.IdleVariationThree
+                : skin.GetTimelineId(TargetAnimationState.Excited) >= 0
+                ? TargetAnimationState.Excited
+                : TargetAnimationState.IdleLoop;
         }
 
         /// <summary>
@@ -1108,8 +1099,7 @@ namespace CutTheRopeDX.GameMain
         }
 
         /// <summary>
-        /// Builds a slot's pressed face the first time the slot goes down. Most slots are never pressed, and the
-        /// face is as heavy as the preview itself. A slot still waiting for its preview keeps its spinner.
+        /// Builds a slot's pressed face the first time the slot goes down. Most slots are never pressed. A slot still waiting for its preview keeps its spinner.
         /// </summary>
         /// <param name="slotData">Slot being pressed.</param>
         private static void BuildOmNomPressedPreview(SlotButtonData slotData)

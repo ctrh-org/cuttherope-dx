@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 
 using CutTheRopeDX.Framework;
 using CutTheRopeDX.Framework.Core;
@@ -92,17 +93,8 @@ namespace CutTheRopeDX.GameMain
         /// </summary>
         /// <param name="skinDefinition">Skin definition that provides animation paths and timeline IDs.</param>
         public FlashXmlTargetAnimationBackend(OmNomSkinDefinition skinDefinition)
+            : this(skinDefinition, onlyTimelineIds: null)
         {
-            SkinDefinition = skinDefinition;
-
-            _definition = FlashXmlImporter.ParseFile(skinDefinition.AnimationXmlPath);
-
-            TargetObject = CreateStageRoot(_definition);
-            int idleLoopId = SkinDefinition.GetTimelineId(TargetAnimationState.IdleLoop);
-            int sleepingId = SkinDefinition.GetTimelineId(TargetAnimationState.Sleeping);
-            BuildParts(_definition, TargetObject, parts, idleLoopId, sleepingId, SkinDefinition.Layers);
-            BuildRootTimelines(_definition, TargetObject, idleLoopId, sleepingId);
-
             FlashXmlAnimationDefinition sleepOverlayDefinition = FlashXmlImporter.ParseFile(
                 ContentPaths.GetAnimationXmlAbsolutePath("fx_sleep.xml"));
             _sleepOverlayObject = CreateStageRoot(sleepOverlayDefinition);
@@ -114,6 +106,72 @@ namespace CutTheRopeDX.GameMain
                 ? FlashXmlImporter.ParseFile(
                     ContentPaths.GetAnimationXmlAbsolutePath("fx_bubbles.xml"))
                 : null;
+        }
+
+        /// <summary>
+        /// Builds the target alone, without the sleep and bubble overlays.
+        /// </summary>
+        /// <param name="skinDefinition">Skin definition that provides animation paths and timeline IDs.</param>
+        /// <param name="onlyTimelineIds">Timelines to build, or <see langword="null"/> to build every timeline.</param>
+        private FlashXmlTargetAnimationBackend(OmNomSkinDefinition skinDefinition,
+            IReadOnlyCollection<int> onlyTimelineIds)
+        {
+            SkinDefinition = skinDefinition;
+
+            _definition = FlashXmlImporter.ParseFile(skinDefinition.AnimationXmlPath);
+
+            TargetObject = CreateStageRoot(_definition);
+            int idleLoopId = SkinDefinition.GetTimelineId(TargetAnimationState.IdleLoop);
+            int sleepingId = SkinDefinition.GetTimelineId(TargetAnimationState.Sleeping);
+            BuildParts(_definition, TargetObject, parts, idleLoopId, sleepingId, SkinDefinition.Layers, onlyTimelineIds);
+            BuildRootTimelines(_definition, TargetObject, idleLoopId, sleepingId, onlyTimelineIds);
+        }
+
+        /// <summary>
+        /// Creates a skin's target frozen partway into a state, for pictures that never animate. Only the parts the
+        /// pose shows are kept, with no timelines: those take nearly all of an animated target's memory.
+        /// </summary>
+        /// <param name="skinDefinition">Skin definition that provides animation paths and timeline IDs.</param>
+        /// <param name="state">State to pose in.</param>
+        /// <param name="frameCount">Number of 30 FPS Flash frames into the state to stop at.</param>
+        /// <returns>The posed target root, which does not update.</returns>
+        internal static GameObject CreateFrozenPose(OmNomSkinDefinition skinDefinition, TargetAnimationState state,
+            int frameCount)
+        {
+            // The starting state plays first, as it does for a live target, because a part can carry values over from it.
+            int[] timelineIds =
+            [
+                skinDefinition.GetTimelineId(TargetAnimationState.Greeting),
+                skinDefinition.GetTimelineId(TargetAnimationState.IdleLoop),
+                skinDefinition.GetTimelineId(state),
+            ];
+            FlashXmlTargetAnimationBackend backend = new(skinDefinition, timelineIds);
+            backend.Initialize(null);
+            backend.Play(state);
+            backend.SkipCurrentTimelineFrames(frameCount);
+
+            GameObject target = backend.TargetObject;
+            target.updateable = false;
+            foreach (int timelineId in timelineIds)
+            {
+                target.RemoveTimeline(timelineId);
+            }
+
+            foreach (Image part in backend.parts)
+            {
+                if (!part.visible)
+                {
+                    target.RemoveChild(part);
+                    continue;
+                }
+
+                foreach (int timelineId in timelineIds)
+                {
+                    part.RemoveTimeline(timelineId);
+                }
+            }
+
+            return target;
         }
 
         /// <summary>Root object that owns the target animation parts and timelines.</summary>
@@ -538,9 +596,10 @@ namespace CutTheRopeDX.GameMain
         /// Layer groups to build, or <see langword="null"/> to build every part. Parts named <c>group/part</c>
         /// whose group is not listed are skipped entirely; actions aimed at them resolve to nothing.
         /// </param>
+        /// <param name="onlyTimelineIds">Timelines to build, or <see langword="null"/> to build every timeline.</param>
         internal static void BuildParts(FlashXmlAnimationDefinition definition, GameObject rootObject,
             List<Image> targetParts, int idleLoopTimelineId, int sleepingTimelineId,
-            IReadOnlyCollection<string> layerGroups = null)
+            IReadOnlyCollection<string> layerGroups = null, IReadOnlyCollection<int> onlyTimelineIds = null)
         {
             // First pass: create all parts so cross-part action targets can be resolved.
             Dictionary<string, Image> partsByName = new(definition.Parts.Count);
@@ -580,8 +639,19 @@ namespace CutTheRopeDX.GameMain
             for (int i = 0; i < builtDefinitions.Count; i++)
             {
                 BuildTimelines((FlashXmlImage)targetParts[firstNewPart + i], builtDefinitions[i], partsByName,
-                    idleLoopTimelineId, sleepingTimelineId);
+                    idleLoopTimelineId, sleepingTimelineId, onlyTimelineIds);
             }
+        }
+
+        /// <summary>
+        /// Whether a timeline is among those to build.
+        /// </summary>
+        /// <param name="timelineId">Timeline ID to look for.</param>
+        /// <param name="onlyTimelineIds">Timelines to build, or <see langword="null"/> to build every timeline.</param>
+        /// <returns><see langword="true"/> when the timeline should be built.</returns>
+        private static bool IsTimelineIncluded(int timelineId, IReadOnlyCollection<int> onlyTimelineIds)
+        {
+            return onlyTimelineIds == null || onlyTimelineIds.Contains(timelineId);
         }
 
         /// <summary>
@@ -622,11 +692,17 @@ namespace CutTheRopeDX.GameMain
         /// <param name="rootObject">Root object that receives the root timelines.</param>
         /// <param name="idleLoopTimelineId">Timeline ID that should loop as the idle animation.</param>
         /// <param name="sleepingTimelineId">Timeline ID that should loop as the sleeping animation.</param>
+        /// <param name="onlyTimelineIds">Timelines to build, or <see langword="null"/> to build every timeline.</param>
         internal static void BuildRootTimelines(FlashXmlAnimationDefinition definition, GameObject rootObject,
-            int idleLoopTimelineId, int sleepingTimelineId)
+            int idleLoopTimelineId, int sleepingTimelineId, IReadOnlyCollection<int> onlyTimelineIds = null)
         {
             foreach ((int timelineId, FlashXmlRootTimelineDefinition timelineDefinition) in definition.RootTimelineDefinitions)
             {
+                if (!IsTimelineIncluded(timelineId, onlyTimelineIds))
+                {
+                    continue;
+                }
+
                 Timeline timeline = CreateRootDriverTimeline(timelineDefinition);
                 if (timelineId == idleLoopTimelineId || timelineId == sleepingTimelineId)
                 {
@@ -1172,11 +1248,18 @@ namespace CutTheRopeDX.GameMain
         /// <param name="partsByName">Lookup table for action targets by exported part name.</param>
         /// <param name="idleLoopTimelineId">Timeline ID that should loop as the idle animation.</param>
         /// <param name="sleepingTimelineId">Timeline ID that should loop as the sleeping animation.</param>
+        /// <param name="onlyTimelineIds">Timelines to build, or <see langword="null"/> to build every timeline.</param>
         private static void BuildTimelines(FlashXmlImage part, FlashXmlPartDefinition partDefinition,
-            Dictionary<string, Image> partsByName, int idleLoopTimelineId, int sleepingTimelineId)
+            Dictionary<string, Image> partsByName, int idleLoopTimelineId, int sleepingTimelineId,
+            IReadOnlyCollection<int> onlyTimelineIds)
         {
             foreach ((int timelineId, FlashXmlTimelineDefinition timelineDefinition) in partDefinition.Timelines)
             {
+                if (!IsTimelineIncluded(timelineId, onlyTimelineIds))
+                {
+                    continue;
+                }
+
                 int maxKeyFrames = Math.Max(
                     Math.Max(timelineDefinition.PositionKeyFrames.Count, timelineDefinition.ScaleKeyFrames.Count),
                     Math.Max(
@@ -1269,7 +1352,7 @@ namespace CutTheRopeDX.GameMain
             for (int i = 0; i < partDefinition.EmptyTimelineIds.Count; i++)
             {
                 int emptyTimelineId = partDefinition.EmptyTimelineIds[i];
-                if (part.GetTimeline(emptyTimelineId) != null)
+                if (!IsTimelineIncluded(emptyTimelineId, onlyTimelineIds) || part.GetTimeline(emptyTimelineId) != null)
                 {
                     continue;
                 }

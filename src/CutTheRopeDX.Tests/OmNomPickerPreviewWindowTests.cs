@@ -146,6 +146,58 @@ namespace CutTheRopeDX.Tests
             });
         }
 
+        [Fact]
+        public void OnlyTheSelectedPreviewKeepsItsAnimations()
+        {
+            // Every other face is one frozen pose. Scrolling past every skin and pressing it must not pile up
+            // animations nothing plays.
+            WithOmNomPicker(selected: 2, (window, slots) =>
+            {
+                for (float y = 0f; y <= window.GetMaxScroll().Y; y += 100f)
+                {
+                    window.SetScroll(new Vector(0f, y));
+                    Tick(4);
+                }
+
+                foreach (BaseElement slot in slots)
+                {
+                    Button button = Assert.IsType<Button>(slot, exactMatch: false);
+                    button.SetState(Button.BUTTON_STATE.BUTTON_DOWN);
+                    button.SetState(Button.BUTTON_STATE.BUTTON_UP);
+                }
+
+                // Slot 0 is the classic Om Nom, which has no Flash XML timelines to drop.
+                for (int i = 1; i < slots.Count; i++)
+                {
+                    Assert.True(HasPreview(slots[i]) && HasPreview(slots[i], down: true), $"slot {i} is not built");
+                    Assert.Equal(i == 2, TimelineCount(PreviewOf(slots[i], down: false)) > 0);
+                    Assert.Equal(0, TimelineCount(PreviewOf(slots[i], down: true)));
+                }
+            });
+        }
+
+        [Fact]
+        public void ChangingTheSelectionMovesTheAnimations()
+        {
+            WithOmNomPicker(selected: 1, (window, slots) =>
+            {
+                Tick(60);
+                Preferences.SetIntForKey(2, SelectedKey, false);
+                CandySelectionView.SelectOmNomSlot(2);
+
+                Assert.Equal(0, TimelineCount(PreviewOf(slots[1], down: false)));
+                Assert.True(TimelineCount(PreviewOf(slots[2], down: false)) > 0);
+            });
+        }
+
+        private static int TimelineCount(BaseElement element)
+        {
+            FieldInfo timelines = typeof(BaseElement).GetField("timelines", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.NotNull(timelines);
+            return ((Dictionary<int, Timeline>)timelines.GetValue(element)).Count
+                + element.GetChilds().Values.Sum(TimelineCount);
+        }
+
         private static void Tick(int frames)
         {
             // Previews wait for the background XML preparse, which real frames give time to finish and
